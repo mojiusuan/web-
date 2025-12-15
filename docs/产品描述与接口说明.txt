@@ -1,0 +1,139 @@
+1 产品描述
+本系统是一个基于 Web 的文档管理平台，面向局域网用户提供文档上传、分类管理、在线浏览与下载、用户账户管理以及操作日志审计等功能。系统支持 HTTP 与 HTTPS 访问，前端统一由 Flask 提供静态资源，后端通过 SQL Server 进行数据持久化，管理员可以在浏览器端完成用户与文档的集中管理和审计。
+
+1.1 系统概述
+系统主要功能包括：用户注册与登录、个人文档的上传与下载、按文件夹进行层级管理、搜索与筛选文档、查看个人及系统文档概览、管理员对用户的增删改查、批量删除用户及其所有文档、操作日志查看与筛选。系统支持在校园网环境中以 IP 形式访问，前后端均可通过 HTTPS 通道加密传输。
+
+1.2 开发技术栈
+后端采用 Python + Flask 作为 Web 框架，结合 Flask-SQLAlchemy 操作 SQL Server 数据库，并使用 Flask-Login 管理用户会话，Flask-CORS 处理跨域访问。前端采用 React + TypeScript，配合 Ant Design 组件库和 React Router 实现单页应用，使用 Axios 封装 API 请求。系统通过自签名证书和 Flask 内置 SSL 支持，在开发环境下实现 HTTPS。
+
+1.2.1 前端
+前端基于 Create React App 创建，主要技术点包括：
+（1）TypeScript 提供静态类型约束，提高组件与接口数据的类型安全；
+（2）React Router 负责登录页、仪表盘、文档管理、文件夹管理、用户管理等路由切换；
+（3）Ant Design 用于表格、表单、布局和弹窗等 UI 组件，实现统一风格的管理界面；
+（4）Axios 统一封装请求客户端，在请求拦截器中附加 Authorization 与 X-User-ID 等头信息；
+（5）构建后的静态资源通过 frontend/build 目录提供，由 Flask 作为静态服务器对外暴露。
+
+1.3 用户会话管理技术
+系统通过用户名和密码登录，后端使用 Flask-Login 维护当前登录用户，前端在本地保存必要的用户信息（如用户 ID 和是否管理员），并在后续请求中携带。所有与文档、文件夹、用户管理、操作日志相关的接口都会基于当前用户身份进行权限判断。
+
+1.3.1 登录流程
+用户在登录页输入用户名和密码，前端将凭证以 JSON 发送到 /api/auth/login。后端验证用户名与密码（当前为简化版明文存储），验证通过后调用 login_user 创建会话，并返回包含用户基本信息（ID、用户名、邮箱、是否管理员）的 JSON。前端保存这些信息并跳转到仪表盘页面，后续请求会自动携带用户标识，实现会话保持。
+
+1.3.2 权限控制
+系统区分普通用户与管理员两种角色。普通用户只能访问与自己相关的资源：只能看到自己上传的文档和自己创建的文件夹，无法查看其他用户或其文档。管理员在此基础上，额外拥有访问用户管理接口和操作日志接口的权限，可以查看所有用户信息、删除任意用户及其文档，并查看全局操作日志。所有管理端接口在后端都会校验 is_admin 标志，不满足条件则返回 403。
+
+1.3.3 会话安全
+登录成功后，后端基于 Flask-Login 维护用户会话，前端配合在请求头中携带必要的用户 ID 信息。接口均通过后端获取当前登录用户，并在数据查询、文档下载、文档删除等操作时再次校验用户 ID，防止跨用户访问或越权操作。HTTPS 访问可以防止账户口令与会话数据在网络传输过程中被窃听。
+
+1.3.4 操作日志
+系统对关键操作进行日志记录，包括文档上传、下载、删除、编辑，以及管理员删除用户等行为。日志表中记录了用户 ID、操作类型（upload、download、delete、edit 等）、资源类型（document、folder、user）、资源 ID、操作详情、IP 地址、User-Agent 和时间戳。管理员可以在前端的“操作日志”界面按操作类型、时间范围、关键字进行筛选和分页查看，以便进行审计和问题追踪。
+
+1.4 部署方法
+
+1.4.1 本地部署
+（1）安装依赖：在 Windows 上安装 Python 3、Node.js 和 SQL Server，并确保已配置 SQL Server 的登录账户和 document_system 数据库。安装 SQL Server ODBC 驱动（如“SQL Server”驱动）以支持 pyodbc 连接。
+（2）配置后端：在 backend 目录下使用 pip install -r requirements.txt 安装依赖，确认 app.py 中的 SQLALCHEMY_DATABASE_URI 指向正确的 SQL Server 实例与数据库。
+（3）构建前端：在 frontend 目录执行 npm install 后运行 npm run build 生成静态资源。
+（4）一键启动：返回项目根目录 document-system，双击或在命令行运行 quick_start_unified.bat 或 start_website.bat，脚本会检查前端构建产物并启动 Flask 后端，后端同时监听 HTTP(5000) 和 HTTPS(8443) 端口。
+（5）访问方式：本机通过 http://localhost:5000 或 https://localhost:8443 访问；局域网其他主机通过 http://你的IP:5000 或 https://你的IP:8443 访问，首次访问 HTTPS 时需在浏览器中接受自签名证书风险提示。
+
+1.4.2 服务器部署
+在服务器（Windows Server 或 Linux）上，步骤与本地部署类似：
+（1）准备运行环境：安装 Python、Node.js 和 SQL Server（或连接已有 SQL Server 实例），根据网络情况开放 5000 与 8443 端口；
+（2）上传代码：将 document-system 目录上传到服务器，在后端与前端目录分别安装依赖并构建前端；
+（3）后端运行：可直接使用 python backend/app.py 以开发方式运行，也可以在 Linux 上进一步使用 Gunicorn + Nginx 部署为生产环境（Nginx 负责反向代理与 TLS 终止）；
+（4）证书配置：在服务器上生成或配置正式 SSL 证书，并调整 app.py 或 Nginx 配置，将 HTTPS 端口映射到外网；
+（5）运维：通过系统服务或守护进程（如 systemd）将后端进程设置为随系统启动并自动重启，配合数据库备份策略保障数据安全。
+
+1.5 业务功能与使用场景
+
+1.5.1 用户注册
+新用户可在注册页面填写用户名、邮箱和密码，前端将信息提交至 /api/auth/register。后端检查用户名和邮箱是否重复，通过验证后在 dbo.user 表中新建记录。典型场景是在校园网环境中为学生或实验室成员创建各自账户，以便后续使用文档管理功能。
+
+1.5.2 文件上传
+登录用户可在“文档管理”页面选择本地文件和目标文件夹，通过上传组件将文件以表单形式提交到 /api/documents/upload。后端会对文件类型和大小进行校验，保存文件到服务器 uploads 目录，为其生成唯一文件名并在 dbo.document 表中写入原始文件名、存储路径、大小、类型、所属用户和所属文件夹等信息，同时记录一条“upload”操作日志。典型使用场景包括课设报告提交、实验文档归档、项目资料集中存储等。
+
+1.5.3 文档访问与下载
+在文档列表中，用户可以按文件名、类型、所属文件夹、上传时间等条件进行搜索与筛选。点击某条记录的“下载”操作时，前端会通过 /api/documents/{id}/download 接口以流的方式获取文件内容，并在浏览器中触发保存。系统会根据当前登录用户判断是否有权限访问该文档：普通用户仅能下载自己的文档，管理员可以下载任意用户的文档。每次下载会在 dbo.user_log 中记录“download”操作，用于后续审计。
+
+1.5.4 操作日志与审计
+管理员在“仪表盘”页面的“操作日志”区域，可看到最近的用户操作记录，包括上传、下载、删除、编辑文档，以及管理员删除用户等行为。界面支持按操作类型、关键字和时间范围过滤日志，并可调整一次加载的记录数量。典型场景包括：排查某文档被误删的责任人、统计一段时间内的下载频率、核查某用户是否频繁访问不属于自己的文档等。
+
+1.6 接口设计示例
+
+1.6.1 用户登录接口
+接口地址：POST /api/auth/login
+请求头：Content-Type: application/json
+请求体示例：
+{
+  "username": "admin",
+  "password": "admin123"
+}
+返回示例：
+{
+  "success": true,
+  "message": "登录成功",
+  "user": {
+    "id": 1,
+    "username": "admin",
+    "email": "admin@example.com",
+    "is_admin": true
+  }
+}
+错误场景：当用户名或密码错误时，返回 success=false，HTTP 状态码为 401。
+
+1.6.2 上传文档接口
+接口地址：POST /api/documents/upload
+请求头：
+Content-Type: multipart/form-data
+X-User-ID: <当前用户ID>（前端在拦截器中自动附加）
+
+表单字段：
+file：必填，待上传的文件；
+folder_id：可选，目标文件夹 ID，根目录上传时可为空或 'null'。
+
+成功返回示例：
+{
+  "success": true,
+  "message": "文件上传成功",
+  "document": {
+    "id": 10,
+    "title": "报告",
+    "filename": "报告.docx",
+    "size": "1.2MB",
+    "type": "DOCX",
+    "uploadTime": "2025-12-15 18:00",
+    "folder": "根目录"
+  }
+}
+失败情况包括：未选择文件、不支持的文件类型、用户未登录或后端保存文件异常等，对应返回 success=false 以及错误说明。
+
+1.6.3 获取文档列表接口
+接口地址：GET /api/documents
+请求头：
+Authorization: Bearer <前端保存的会话令牌>（如果有）
+X-User-ID: <当前用户ID>
+
+功能说明：返回当前登录用户在系统中的所有文档记录。后端会根据 get_current_user() 获取用户，从 dbo.document 表中按 user_id 过滤数据，只返回该用户自己的文档。
+
+返回示例：
+{
+  "success": true,
+  "documents": [
+    {
+      "id": 10,
+      "title": "报告",
+      "filename": "1a2b3c_报告.docx",
+      "original_filename": "报告.docx",
+      "file_size": 123456,
+      "file_type": "docx",
+      "created_at": "2025-12-15T18:00:00",
+      "updated_at": "2025-12-15T18:05:00",
+      "folder_id": 3
+    }
+  ]
+}
+
+
